@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Polynomial Interpolation: Four Methods Deep Dive</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1800px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+
+        h1 {
+            text-align: center;
+            color: #667eea;
+            margin-bottom: 10px;
+            font-size: 2em;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #666;
+            margin-bottom: 30px;
+            font-style: italic;
+        }
+
+        .tabs {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+
+        .tab {
+            padding: 15px 30px;
+            background: #dfe6e9;
+            border: none;
+            border-radius: 8px 8px 0 0;
+            cursor: pointer;
+            font-size: 1em;
+            font-weight: bold;
+            transition: all 0.3s ease;
+        }
+
+        .tab:hover {
+            background: #b2bec3;
+        }
+
+        .tab.active {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .tab-content {
+            display: none;
+            animation: fadeIn 0.5s;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .interactive-demo {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+        }
+
+        .canvas-container {
+            position: relative;
+            width: 100%;
+            height: 400px;
+            background: #1e293b;
+            border-radius: 12px;
+            overflow: hidden;
+            margin-bottom: 20px;
+        }
+
+        canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: all 0.3s ease;
+        }
+
+        .btn-clear {
+            background: #e74c3c;
+            color: white;
+        }
+
+        .btn-clear:hover {
+            background: #c0392b;
+        }
+
+        .btn-add {
+            background: #667eea;
+            color: white;
+        }
+
+        .btn-add:hover {
+            background: #5568d3;
+        }
+
+        .coeffs-panel {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+            margin-top: 20px;
+        }
+
+        .method-card {
+            background: white;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+
+        .method-card h3 {
+            margin-bottom: 15px;
+            font-size: 1.1em;
+        }
+
+        .vandermonde-card h3 { color: #f39c12; }
+        .newton-card h3 { color: #3498db; }
+        .worpitsky-card h3 { color: #9b59b6; }
+        .lagrange-card h3 { color: #e74c3c; }
+
+        .coeff-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px 12px;
+            margin: 5px 0;
+            background: #f8f9fa;
+            border-radius: 6px;
+            font-family: 'Courier New', monospace;
+            transition: all 0.3s ease;
+        }
+
+        .coeff-item.changed {
+            background: #ffeaa7;
+            animation: flash 1s ease-out;
+        }
+
+        .coeff-item.fixed {
+            background: #d1f2eb;
+            border-left: 4px solid #00b894;
+        }
+
+        @keyframes flash {
+            0% { background: #fbbf24; }
+            100% { background: #ffeaa7; }
+        }
+
+        .explanation {
+            background: #ecf0f1;
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 15px;
+            font-size: 0.9em;
+            line-height: 1.6;
+        }
+
+        .polynomial {
+            font-family: 'Courier New', monospace;
+            font-size: 1.1em;
+            color: #667eea;
+            font-weight: bold;
+            padding: 15px;
+            background: #f0f3ff;
+            border-radius: 8px;
+            margin: 15px 0;
+            text-align: center;
+            overflow-x: auto;
+        }
+
+        .legend {
+            display: flex;
+            gap: 20px;
+            align-items: center;
+            font-size: 0.9em;
+            color: #666;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .legend-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+        }
+
+        .info-box {
+            background: linear-gradient(135deg, #667eea15 0%, #764ba215 100%);
+            border-left: 4px solid #667eea;
+            padding: 20px;
+            border-radius: 8px;
+            margin: 20px 0;
+        }
+
+        .info-box h4 {
+            color: #667eea;
+            margin-bottom: 10px;
+        }
+
+        .slider-container {
+            max-width: 600px;
+            margin: 0 auto 20px;
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+        }
+
+        @media (max-width: 768px) {
+            .tabs {
+                flex-direction: column;
+            }
+            .tab {
+                width: 100%;
+            }
+            .coeffs-panel {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Polynomial Interpolation: Four Methods Deep Dive</h1>
+        <div class="subtitle">Interactive demonstration of global vs local perspectives, LeeMcCullochJames@</div>
+
+        <div class="tabs">
+            <button class="tab active" onclick="showTab('demo')">🎯 Interactive Demo</button>
+            <button class="tab" onclick="showTab('vandermonde')">🔢 Vandermonde</button>
+            <button class="tab" onclick="showTab('newton')">📈 Newton</button>
+            <button class="tab" onclick="showTab('worpitsky')">🎯 Worpitsky</button>
+            <button class="tab" onclick="showTab('lagrange')">🌐 Lagrange</button>
+        </div>
+
+        <!-- Interactive Demo Tab -->
+        <div id="demo" class="tab-content active">
+            <div class="info-box">
+                <h4>Total Recall vs Local Hero</h4>
+                <p><strong>Click the canvas</strong> to add points (forced to integer x-coordinates). Watch how <strong>Vandermonde</strong> (global) forces all coefficients to change, while <strong>Worpitsky</strong> (local) keeps previous derivatives fixed.</p>
+            </div>
+
+            <div class="interactive-demo">
+                <div class="canvas-container">
+                    <canvas id="plotCanvas"></canvas>
+                </div>
+
+                <div class="controls">
+                    <button class="btn btn-clear" onclick="clearPoints()">Clear Points</button>
+                    <button class="btn btn-add" onclick="addMartingalePoint()">Add Random Point</button>
+                    <div class="legend">
+                        <div class="legend-item">
+                            <span class="legend-dot" style="background: #3b82f6;"></span>
+                            <span>Current Fit</span>
+                        </div>
+                        <div class="legend-item">
+                            <span class="legend-dot" style="background: #fbbf24;"></span>
+                            <span>Latest Point</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="coeffs-panel">
+                    <div class="method-card vandermonde-card">
+                        <h3>🔢 Vandermonde (Global)</h3>
+                        <div id="vanderCoeffs">
+                            <div style="text-align: center; color: #999; font-style: italic; padding: 20px;">
+                                Add points to see coefficients...
+                            </div>
+                        </div>
+                        <div class="explanation">
+                            <strong>Revolutionary:</strong> Every coefficient changes when you add a new point. The constant term is re-evaluated globally.
+                        </div>
+                    </div>
+
+                    <div class="method-card worpitsky-card">
+                        <h3>🎯 Worpitsky (Local Jet)</h3>
+                        <div id="worpCoeffs">
+                            <div style="text-align: center; color: #999; font-style: italic; padding: 20px;">
+                                Add points to see jet coordinates...
+                            </div>
+                        </div>
+                        <div class="explanation">
+                            <strong>Evolutionary:</strong> Previous derivatives stay fixed (green). Only the highest-order term updates.
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Vandermonde Tab -->
+        <div id="vandermonde" class="tab-content">
+            <h2>🔢 Vandermonde Method: Configuration Space</h2>
+            
+            <div class="info-box">
+                <h4>Fixed points: q(0)=7, q(1)=7, q(2)=61, q(3)=289</h4>
+                <p>Adjust q(4) below to see how Vandermonde coefficients respond globally.</p>
+            </div>
+
+            <div class="interactive-demo">
+                <div class="slider-container">
+                    <label style="display: flex; justify-content: space-between; margin-bottom: 10px; font-weight: bold;">
+                        <span>Adjust q(4):</span>
+                        <span id="vander-slider-value">883</span>
+                    </label>
+                    <input type="range" min="0" max="2000" value="883" class="slider" id="vander-slider" 
+                           style="width: 100%; height: 8px; border-radius: 5px; background: #dfe6e9;">
+                </div>
+
+                <div class="canvas-container" style="height: 350px;">
+                    <canvas id="vander-canvas"></canvas>
+                </div>
+
+                <div class="polynomial" id="vander-poly">p(x) = 3.00x⁴ + 2.00x³ - 5.00x + 7.00</div>
+            </div>
+        </div>
+
+        <!-- Newton Tab -->
+        <div id="newton" class="tab-content">
+            <h2>📈 Newton Method: Progressive Path</h2>
+            
+            <div class="info-box">
+                <h4>Fixed points: q(0)=7, q(1)=7, q(2)=61, q(3)=289</h4>
+                <p>Adjust q(4) below to see how Newton coefficients extend (previous terms stay fixed).</p>
+            </div>
+
+            <div class="interactive-demo">
+                <div class="slider-container">
+                    <label style="display: flex; justify-content: space-between; margin-bottom: 10px; font-weight: bold;">
+                        <span>Adjust q(4):</span>
+                        <span id="newton-slider-value">883</span>
+                    </label>
+                    <input type="range" min="0" max="2000" value="883" class="slider" id="newton-slider"
+                           style="width: 100%; height: 8px; border-radius: 5px; background: #dfe6e9;">
+                </div>
+
+                <div class="canvas-container" style="height: 350px;">
+                    <canvas id="newton-canvas"></canvas>
+                </div>
+
+                <div class="polynomial" id="newton-poly">p(x) = 3.00x⁴ + 2.00x³ - 5.00x + 7.00</div>
+            </div>
+        </div>
+
+        <!-- Worpitsky Tab -->
+        <div id="worpitsky" class="tab-content">
+            <h2>🎯 Worpitsky Method: Discrete Jet at n=0</h2>
+            
+            <div class="info-box">
+                <h4>Fixed points: q(0)=7, q(1)=7, q(2)=61, q(3)=289</h4>
+                <p>Adjust q(4) below to see how the finite difference tower extends hierarchically.</p>
+            </div>
+
+            <div class="interactive-demo">
+                <div class="slider-container">
+                    <label style="display: flex; justify-content: space-between; margin-bottom: 10px; font-weight: bold;">
+                        <span>Adjust q(4):</span>
+                        <span id="worpitsky-slider-value">883</span>
+                    </label>
+                    <input type="range" min="0" max="2000" value="883" class="slider" id="worpitsky-slider"
+                           style="width: 100%; height: 8px; border-radius: 5px; background: #dfe6e9;">
+                </div>
+
+                <div class="canvas-container" style="height: 350px;">
+                    <canvas id="worpitsky-canvas"></canvas>
+                </div>
+
+                <div class="polynomial" id="worpitsky-poly">p(x) = 3.00x⁴ + 2.00x³ - 5.00x + 7.00</div>
+            </div>
+        </div>
+
+        <!-- Lagrange Tab -->
+        <div id="lagrange" class="tab-content">
+            <h2>🌐 Lagrange Method: Basis Functions</h2>
+            
+            <div class="info-box">
+                <h4>Fixed points: q(0)=7, q(1)=7, q(2)=61, q(3)=289</h4>
+                <p>Adjust q(4) below to see how Lagrange basis functions reconstruct completely.</p>
+            </div>
+
+            <div class="interactive-demo">
+                <div class="slider-container">
+                    <label style="display: flex; justify-content: space-between; margin-bottom: 10px; font-weight: bold;">
+                        <span>Adjust q(4):</span>
+                        <span id="lagrange-slider-value">883</span>
+                    </label>
+                    <input type="range" min="0" max="2000" value="883" class="slider" id="lagrange-slider"
+                           style="width: 100%; height: 8px; border-radius: 5px; background: #dfe6e9;">
+                </div>
+
+                <div class="canvas-container" style="height: 350px;">
+                    <canvas id="lagrange-canvas"></canvas>
+                </div>
+
+                <div class="polynomial" id="lagrange-poly">p(x) = 3.00x⁴ + 2.00x³ - 5.00x + 7.00</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('plotCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        let points = [];
+        let lastVander = [];
+        let lastWorp = [];
+
+        // Fixed dataset for method tabs
+        const fixedPoints = [7, 7, 61, 289];
+        let q4 = 883;
+
+        function resize() {
+            // Resize main canvas
+            canvas.width = canvas.parentElement.clientWidth;
+            canvas.height = canvas.parentElement.clientHeight;
+            draw();
+
+            // Resize method canvases
+            ['vander', 'newton', 'worpitsky', 'lagrange'].forEach(method => {
+                const c = document.getElementById(`${method}-canvas`);
+                if (c) {
+                    c.width = c.parentElement.clientWidth;
+                    c.height = c.parentElement.clientHeight;
+                }
+            });
+            updateMethodTabs();
+        }
+        window.addEventListener('resize', resize);
+        
+        // Initial resize after a short delay to ensure DOM is ready
+        setTimeout(resize, 100);
+
+        canvas.addEventListener('click', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            
+            // Map click to logic coords (x: 0-10, y: 0-5)
+            // Just integer x for this demo
+            const logicX = Math.round((x / canvas.width) * 10);
+            
+            // Prevent duplicate x
+            if (points.find(p => p.x === logicX)) return;
+
+            const logicY = 5 - (y / canvas.height) * 10;
+            
+            // Insert sorted by x
+            points.push({x: logicX, y: logicY});
+            points.sort((a, b) => a.x - b.x);
+
+            updateCalculations();
+            draw();
+        });
+
+        function showTab(tabName) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+            
+            // Add active class to clicked button (using event.currentTarget to be safe)
+            const clickedBtn = Array.from(document.querySelectorAll('.tab')).find(btn => btn.getAttribute('onclick').includes(tabName));
+            if(clickedBtn) clickedBtn.classList.add('active');
+
+            document.getElementById(tabName).classList.add('active');
+            
+            // Trigger resize to fix canvas scaling in hidden tabs
+            requestAnimationFrame(resize);
+        }
+
+        function clearPoints() {
+            points = [];
+            lastVander = [];
+            lastWorp = [];
+            updateCalculations();
+            draw();
+        }
+
+        function addMartingalePoint() {
+            if (points.length >= 10) return;
+            // Find first missing integer x
+            let nextX = 0;
+            for(let i=0; i<=10; i++) {
+                if(!points.find(p => p.x === i)) {
+                    nextX = i;
+                    break;
+                }
+            }
+
+            const lastY = points.length > 0 ? points[points.length-1].y : 0;
+            const nextY = Math.max(0, Math.min(5, lastY + (Math.random() - 0.5) * 4));
+            
+            points.push({x: nextX, y: nextY});
+            points.sort((a,b) => a.x - b.x);
+
+            updateCalculations();
+            draw();
+        }
+
+        // Setup sliders for method tabs
+        ['vander', 'newton', 'worpitsky', 'lagrange'].forEach(method => {
+            const slider = document.getElementById(`${method}-slider`);
+            const display = document.getElementById(`${method}-slider-value`);
+            slider.addEventListener('input', function() {
+                q4 = parseInt(this.value);
+                // Update all sliders to sync them
+                document.querySelectorAll('.slider').forEach(s => s.value = q4);
+                document.querySelectorAll('span[id$="-slider-value"]').forEach(s => s.textContent = q4);
+                updateMethodTabs();
+            });
+        });
+
+        function solveVandermonde(pts) {
+            if (pts.length === 0) return [];
+            const n = pts.length;
+            // Create Augmented Matrix
+            const augmented = [];
+            for (let i = 0; i < n; i++) {
+                const row = [];
+                for (let j = 0; j < n; j++) {
+                    row.push(Math.pow(pts[i].x, j));
+                }
+                row.push(pts[i].y);
+                augmented.push(row);
+            }
+            
+            // Gaussian Elimination
+            for (let i = 0; i < n; i++) {
+                let maxRow = i;
+                for (let k = i + 1; k < n; k++) {
+                    if (Math.abs(augmented[k][i]) > Math.abs(augmented[maxRow][i])) {
+                        maxRow = k;
+                    }
+                }
+                [augmented[i], augmented[maxRow]] = [augmented[maxRow], augmented[i]];
+                
+                for (let k = i + 1; k < n; k++) {
+                    const factor = augmented[k][i] / augmented[i][i];
+                    for (let j = i; j <= n; j++) {
+                        augmented[k][j] -= factor * augmented[i][j];
+                    }
+                }
+            }
+            
+            // Back Substitution
+            const coeffs = new Array(n);
+            for (let i = n - 1; i >= 0; i--) {
+                coeffs[i] = augmented[i][n];
+                for (let j = i + 1; j < n; j++) {
+                    coeffs[i] -= augmented[i][j] * coeffs[j];
+                }
+                coeffs[i] /= augmented[i][i];
+            }
+            
+            return coeffs;
+        }
+
+        function solveNewton(y) {
+            // Assuming x = 0, 1, 2, 3...
+            const n = y.length;
+            const x = Array.from({length: n}, (_, i) => i);
+            
+            // Divided Differences Table
+            const table = [y.slice()];
+            for (let j = 1; j < n; j++) {
+                const row = [];
+                for (let i = 0; i < n - j; i++) {
+                    row.push((table[j-1][i+1] - table[j-1][i]) / (x[i+j] - x[i]));
+                }
+                table.push(row);
+            }
+            
+            // Newton coefficients (diagonal)
+            const newtonCoeffs = table.map(row => row[0]);
+            
+            // Convert to Standard Form Coefficients
+            // p(x) = c0 + c1(x-x0) + c2(x-x0)(x-x1) ...
+            let coeffs = [newtonCoeffs[0]]; // Final standard coeffs
+            
+            // Helper to multiply polynomial by (x - root)
+            // poly represented as array of coeffs [c0, c1, c2...]
+            function multiplyByRoot(poly, root) {
+                // (c0 + c1x + c2x^2)(x - root)
+                // = c0x - c0root + c1x^2 - c1xroot + ...
+                const newPoly = new Array(poly.length + 1).fill(0);
+                for(let i=0; i<poly.length; i++) {
+                    newPoly[i+1] += poly[i]; // x term
+                    newPoly[i] -= poly[i] * root; // constant term
+                }
+                return newPoly;
+            }
+
+            let basis = [1]; // Starts as 1
+            
+            for (let i = 1; i < n; i++) {
+                // Update basis: basis = basis * (x - x[i-1])
+                basis = multiplyByRoot(basis, x[i-1]);
+                
+                // Add newtonCoeff[i] * basis to total coeffs
+                // Ensure coeffs array is big enough
+                while(coeffs.length < basis.length) coeffs.push(0);
+                
+                for(let k=0; k<basis.length; k++) {
+                    coeffs[k] += newtonCoeffs[i] * basis[k];
+                }
+            }
+            
+            return coeffs;
+        }
+
+        function solveWorpitsky(y) {
+            // Worpitsky using Finite Differences (Newton Form with h=1)
+            // Then converting to standard form.
+            // For x=0,1,2..., Newton form IS Worpitsky/Gregory-Newton
+            return solveNewton(y); 
+        }
+
+        function solveLagrange(y) {
+            // Lagrange returns standard form coeffs directly
+            const n = y.length;
+            const x = Array.from({length: n}, (_, i) => i);
+            
+            const coeffs = new Array(n).fill(0);
+            
+            for (let i = 0; i < n; i++) {
+                // Construct Basis Polynomial Li(x)
+                // Li(x) = Product((x-xj)/(xi-xj)) for j!=i
+                
+                let numerator = [1]; // Poly 1
+                let denominator = 1;
+                
+                for (let j = 0; j < n; j++) {
+                    if (i !== j) {
+                        // Multiply numerator by (x - xj)
+                        const newNum = new Array(numerator.length + 1).fill(0);
+                        for(let k=0; k<numerator.length; k++) {
+                            newNum[k+1] += numerator[k];
+                            newNum[k] -= numerator[k] * x[j];
+                        }
+                        numerator = newNum;
+                        
+                        denominator *= (x[i] - x[j]);
+                    }
+                }
+                
+                // Add y[i] * (numerator / denominator) to coeffs
+                for(let k=0; k<numerator.length; k++) {
+                    coeffs[k] += (y[i] * numerator[k]) / denominator;
+                }
+            }
+            
+            return coeffs;
+        }
+
+        function formatPolynomial(coeffs) {
+            let terms = [];
+            for (let i = coeffs.length - 1; i >= 0; i--) {
+                const coeff = coeffs[i];
+                if (Math.abs(coeff) < 1e-4) continue;
+                
+                let term = '';
+                const absCoeff = Math.abs(coeff);
+                const roundedCoeff = absCoeff.toFixed(2);
+                const sign = coeff > 0 ? (terms.length > 0 ? '+ ' : '') : '- ';
+                
+                let xPart = '';
+                if (i === 0) xPart = '';
+                else if (i === 1) xPart = 'x';
+                else xPart = `x<sup>${i}</sup>`;
+                
+                term = `${sign}${roundedCoeff}${xPart}`;
+                terms.push(term);
+            }
+            
+            if (terms.length === 0) return 'p(x) = 0';
+            return 'p(x) = ' + terms.join(' ');
+        }
+
+        // Generic function to draw graph on a canvas
+        function drawDynamicGraph(canvasId, dataPoints, coeffs, color) {
+            const cvs = document.getElementById(canvasId);
+            if (!cvs) return;
+            const context = cvs.getContext('2d');
+            const w = cvs.width;
+            const h = cvs.height;
+
+            context.clearRect(0, 0, w, h);
+
+            // Determine Ranges
+            // X range: -0.5 to 4.5 (fixed for this problem)
+            const minX = -0.5;
+            const maxX = 4.5;
+            const rangeX = maxX - minX;
+
+            // Y range: Calculate from curve and points
+            let minY = Infinity;
+            let maxY = -Infinity;
+
+            // Sample curve
+            const curvePoints = [];
+            const steps = 100;
+            for(let i=0; i<=steps; i++) {
+                const x = minX + (i/steps) * rangeX;
+                let y = 0;
+                for(let j=0; j<coeffs.length; j++) {
+                    y += coeffs[j] * Math.pow(x, j);
+                }
+                curvePoints.push({x, y});
+                if(y < minY) minY = y;
+                if(y > maxY) maxY = y;
+            }
+
+            // Include data points in range
+            dataPoints.forEach(p => {
+                if(p.y < minY) minY = p.y;
+                if(p.y > maxY) maxY = p.y;
+            });
+
+            // Add padding
+            const padY = (maxY - minY) * 0.2;
+            minY -= padY || 10;
+            maxY += padY || 10;
+            const rangeY = maxY - minY;
+
+            // Helper to transform coords
+            function toCanvas(x, y) {
+                return {
+                    x: ((x - minX) / rangeX) * w,
+                    y: h - ((y - minY) / rangeY) * h
+                };
+            }
+
+            // Draw Grid/Axes
+            context.strokeStyle = '#334155';
+            context.lineWidth = 1;
+            context.beginPath();
+            
+            // X-axis (y=0)
+            if(minY <= 0 && maxY >= 0) {
+                const p1 = toCanvas(minX, 0);
+                const p2 = toCanvas(maxX, 0);
+                context.moveTo(p1.x, p1.y);
+                context.lineTo(p2.x, p2.y);
+            }
+            // Vertical grid lines
+            for(let i=0; i<=4; i++) {
+                const p1 = toCanvas(i, minY);
+                const p2 = toCanvas(i, maxY);
+                context.moveTo(p1.x, p1.y);
+                context.lineTo(p2.x, p2.y);
+            }
+            context.stroke();
+
+            // Draw Curve
+            context.strokeStyle = color || '#667eea';
+            context.lineWidth = 3;
+            context.beginPath();
+            const start = toCanvas(curvePoints[0].x, curvePoints[0].y);
+            context.moveTo(start.x, start.y);
+            for(let i=1; i<curvePoints.length; i++) {
+                const p = toCanvas(curvePoints[i].x, curvePoints[i].y);
+                context.lineTo(p.x, p.y);
+            }
+            context.stroke();
+
+            // Draw Points
+            dataPoints.forEach((p, idx) => {
+                const pt = toCanvas(p.x, p.y);
+                context.beginPath();
+                context.arc(pt.x, pt.y, 6, 0, Math.PI*2);
+                // Last point is the adjustable one
+                if (idx === dataPoints.length - 1) {
+                    context.fillStyle = '#fbbf24'; // Orange
+                } else {
+                    context.fillStyle = '#ef4444'; // Red for fixed
+                }
+                context.fill();
+                
+                // Label
+                context.fillStyle = '#fff';
+                context.font = '12px Arial';
+                context.fillText(`(${p.x}, ${Math.round(p.y)})`, pt.x + 8, pt.y - 8);
+            });
+        }
+
+        function updateMethodTabs() {
+            // Data for the method tabs: Fixed points + Slider point
+            // Fixed: (0,7), (1,7), (2,61), (3,289)
+            // Slider: (4, q4)
+            const yValues = [...fixedPoints, q4];
+            const methodPoints = yValues.map((y, i) => ({x: i, y: y}));
+            
+            // Calculate coefficients (They are mathematically identical for full interpolation,
+            // but we calculate them separately to prove the point/allow for partial logic if we expanded this)
+            const vanderCoeffs = solveVandermonde(methodPoints);
+            const newtonCoeffs = solveNewton(yValues);
+            const worpCoeffs = solveWorpitsky(yValues);
+            const lagrCoeffs = solveLagrange(yValues);
+            
+            // Update Text
+            document.getElementById('vander-poly').innerHTML = formatPolynomial(vanderCoeffs);
+            document.getElementById('newton-poly').innerHTML = formatPolynomial(newtonCoeffs);
+            document.getElementById('worpitsky-poly').innerHTML = formatPolynomial(worpCoeffs);
+            document.getElementById('lagrange-poly').innerHTML = formatPolynomial(lagrCoeffs);
+
+            // Draw Graphs
+            drawDynamicGraph('vander-canvas', methodPoints, vanderCoeffs, '#f39c12');
+            drawDynamicGraph('newton-canvas', methodPoints, newtonCoeffs, '#3498db');
+            drawDynamicGraph('worpitsky-canvas', methodPoints, worpCoeffs, '#9b59b6');
+            drawDynamicGraph('lagrange-canvas', methodPoints, lagrCoeffs, '#e74c3c');
+        }
+
+        function getFiniteDifferences(pts) {
+            if (pts.length === 0) return [];
+            let diffs = [pts.map(p => p.y)];
+            for (let order = 1; order < pts.length; order++) {
+                const newDiff = [];
+                for (let i = 0; i < pts.length - order; i++) {
+                    newDiff.push(diffs[order-1][i+1] - diffs[order-1][i]);
+                }
+                diffs.push(newDiff);
+            }
+            return diffs.map(d => d[0]);
+        }
+
+        function updateCalculations() {
+            const vander = solveVandermonde(points);
+            const worp = getFiniteDifferences(points);
+
+            renderCoeffs('vanderCoeffs', vander, lastVander, 
+                ['Constant', 'Linear', 'Quadratic', 'Cubic', 'Quartic', 'Quintic', 'Sextic', 'Septic']);
+            renderCoeffs('worpCoeffs', worp, lastWorp, 
+                ['Position (Δ⁰)', 'Velocity (Δ¹)', 'Acceleration (Δ²)', 'Jerk (Δ³)', 'Snap (Δ⁴)', 'Crackle (Δ⁵)', 'Pop (Δ⁶)', 'Lock (Δ⁷)']);
+
+            lastVander = [...vander];
+            lastWorp = [...worp];
+        }
+
+        function renderCoeffs(containerId, current, last, labels) {
+            const container = document.getElementById(containerId);
+            container.innerHTML = '';
+            
+            if (current.length === 0) {
+                container.innerHTML = '<div style="text-align: center; color: #999; font-style: italic; padding: 20px;">Add points...</div>';
+                return;
+            }
+
+            current.forEach((val, i) => {
+                const changed = last[i] !== undefined && Math.abs(last[i] - val) > 0.0001;
+                const fixed = last[i] !== undefined && Math.abs(last[i] - val) < 0.0001 && containerId === 'worpCoeffs';
+                
+                const item = document.createElement('div');
+                item.className = `coeff-item ${changed ? 'changed' : ''} ${fixed ? 'fixed' : ''}`;
+                item.innerHTML = `
+                    <span style="color: #666;">${labels[i] || 'k='+i}</span>
+                    <span style="font-weight: bold;">${val.toFixed(3)}</span>
+                `;
+                container.appendChild(item);
+            });
+        }
+
+        function draw() {
+            // Main interactive canvas drawing
+            const w = canvas.width;
+            const h = canvas.height;
+            ctx.clearRect(0, 0, w, h);
+            
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            for(let i=0; i<=10; i++) {
+                let x = (i/10) * w;
+                ctx.moveTo(x, 0); ctx.lineTo(x, h);
+                let y = (i/10) * h;
+                ctx.moveTo(0, y); ctx.lineTo(w, y);
+            }
+            ctx.stroke();
+
+            ctx.strokeStyle = '#64748b';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(0, h/2); ctx.lineTo(w, h/2);
+            ctx.moveTo(0, 0); ctx.lineTo(0, h);
+            ctx.stroke();
+
+            if (points.length > 1) {
+                const coeffs = solveVandermonde(points);
+                ctx.strokeStyle = '#3b82f6';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                for (let px = 0; px <= w; px++) {
+                    const lx = (px / w) * 10;
+                    let ly = 0;
+                    coeffs.forEach((c, i) => ly += c * Math.pow(lx, i));
+                    
+                    // Main demo uses fixed Y scaling: logicY 0-5 mapping to canvas height
+                    // logicY = 5 - (pixelY / h) * 10  => pixelY = (5 - logicY) * (h / 10)
+                    // Wait, earlier code was: logicY = 5 - (y / canvas.height) * 10;
+                    // Invert: y / h * 10 = 5 - logicY => y = (5 - logicY) * h / 10
+                    // BUT: This assumes domain y in [0, 5] roughly. 
+                    // If the polynomial goes wild, it draws off screen (which is fine for this demo).
+                    
+                    const py = (5 - ly) * (h / 10);
+                    if (px === 0) ctx.moveTo(px, py);
+                    else ctx.lineTo(px, py);
+                }
+                ctx.stroke();
+            }
+
+            points.forEach((p, i) => {
+                const px = (p.x / 10) * w;
+                const py = (5 - p.y) * (h / 10);
+                ctx.fillStyle = i === points.length - 1 ? '#fbbf24' : '#f8fafc';
+                ctx.beginPath();
+                ctx.arc(px, py, 6, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#94a3b8';
+                ctx.font = '12px sans-serif';
+                ctx.fillText(`n=${i}`, px + 10, py - 8);
+            });
+        }
+
+        // Initialize method tabs
+        updateMethodTabs();
+    </script>
+</body>
+</html>
